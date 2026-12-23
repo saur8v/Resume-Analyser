@@ -13,6 +13,7 @@ strict mode need all keys present. Empty strings / empty lists mean "unknown".
 """
 
 import json
+import re
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -134,6 +135,16 @@ def normalize_profile(data: dict) -> dict:
 
     def clean(items):
         return [item for item in items if item]
+
+    # Emails and URLs never contain whitespace; PDF extraction can add it.
+    def squash(value):
+        return re.sub(r"\s+", "", value)
+
+    profile.basics.email = squash(profile.basics.email)
+    for link in profile.basics.links:
+        link.url = squash(link.url)
+    for project in profile.projects:
+        project.url = squash(project.url)
 
     profile.achievements = clean(profile.achievements)
     for group in profile.skills:

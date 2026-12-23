@@ -3,7 +3,7 @@ Core logic for the resume analyser & improver.
 
 Refactored from the original script into an importable module so it can be
 called from a FastAPI backend. Behavior is unchanged: it still scrapes a
-job posting URL with Selenium, extracts resume text with PyPDF2, and uses
+job posting URL with Selenium, extracts resume text with pypdf, and uses
 Gemini (via the OpenAI-compatible API) to extract the job description and
 compare it against the resume.
 """
@@ -14,7 +14,7 @@ import re
 from bs4 import BeautifulSoup
 from dotenv import load_dotenv
 from openai import OpenAI
-import PyPDF2
+from pypdf import PdfReader
 
 from selenium import webdriver
 from selenium.webdriver.chrome.options import Options
@@ -210,17 +210,46 @@ def get_job_description(url, wait_selector="body"):
 # Resume Extraction
 # ============================================================
 
+def _pdf_link_targets(reader):
+    """Targets of the PDF's clickable links (mailto: and web URLs), in order.
+    These are exact, unlike the visible text, so they are given to the
+    parser alongside it."""
+    targets = []
+    for page in reader.pages:
+        for annot in page.get("/Annots") or []:
+            try:
+                action = annot.get_object().get("/A")
+                uri = action.get_object().get("/URI") if action else None
+            except Exception:
+                continue
+            if isinstance(uri, bytes):
+                uri = uri.decode("utf-8", "ignore")
+            uri = str(uri or "").strip()
+            if uri and uri not in targets:
+                targets.append(uri)
+    return targets
+
+
 def extract_text_from_pdf_bytes(pdf_bytes):
-    """Extract text from PDF bytes (used for uploaded files in the API)."""
+    """Extract text from PDF bytes (used for uploaded files in the API).
+
+    PyPDF2 split words at glyph gaps ("linkedin.c om"); pypdf doesn't, but
+    pads words with extra spaces, which are collapsed here. The targets of
+    the PDF's links are appended so emails and URLs come through exactly."""
     import io
 
-    pdf_reader = PyPDF2.PdfReader(io.BytesIO(pdf_bytes))
+    reader = PdfReader(io.BytesIO(pdf_bytes))
 
-    resume_text = ""
-    for page in pdf_reader.pages:
+    pages = []
+    for page in reader.pages:
         page_text = page.extract_text()
         if page_text:
-            resume_text += page_text + "\n"
+            pages.append(re.sub(r"[ \t]{2,}", " ", page_text))
+    resume_text = "\n".join(pages)
+
+    links = _pdf_link_targets(reader)
+    if resume_text.strip() and links:
+        resume_text += "\n\nLinks in the PDF (exact targets):\n" + "\n".join(links) + "\n"
 
     return resume_text
 
@@ -248,6 +277,12 @@ Rules:
 - Dates stay in the resume's own format (e.g. "May 2025"). Set is_current to
   true only if the role is marked as present/current.
 - Leave additional_context empty; it is reserved for the candidate.
+- The text may end with "Links in the PDF (exact targets)". Prefer those
+  for email (drop "mailto:") and for links/project URLs over the visible
+  text, which can contain stray spaces. Label links by site (e.g.
+  "LinkedIn", "GitHub").
+- If extraction put stray spaces inside a word, name, email or URL
+  (e.g. "Saur av", "gmail.c om"), join it back.
 """
 
 _UNSUPPORTED_SCHEMA_KEYS = {"maxLength", "minLength", "maxItems", "minItems"}

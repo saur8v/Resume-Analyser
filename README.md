@@ -101,7 +101,7 @@ a skills match backed by evidence from your own profile, and a marked-up copy of
 
 ```mermaid
 flowchart LR
-    A[Resume PDF] -->|PyPDF2| B[Resume text]
+    A[Resume PDF] -->|pypdf| B[Resume text]
     B -->|LLM, strict JSON schema| C[Structured profile]
     C -->|merge on re-upload| D[(SQLite)]
     E[Job URL] -->|Selenium + BeautifulSoup| F[Page text]
@@ -119,7 +119,7 @@ flowchart LR
     N --> P[PDF report]
 ```
 
-1. **Profile.** The resume PDF's text is extracted with PyPDF2. The extraction model then turns it
+1. **Profile.** The resume PDF's text is extracted with pypdf. The extraction model then turns it
    into the profile schema using strict structured output. The profile is validated with Pydantic
    and saved.
 2. **Job description.** A URL is opened in headless Chrome, and scripts, navigation and footers are
@@ -147,7 +147,7 @@ flowchart LR
 | AI | OpenAI API (Chat Completions with strict JSON-schema structured outputs) |
 | Validation | Pydantic v2 |
 | Scraping | Selenium (headless Chrome), BeautifulSoup |
-| PDF | PyPDF2 for reading resumes; xhtml2pdf + ReportLab for the report |
+| PDF | pypdf for reading resumes; xhtml2pdf + ReportLab for the report |
 | Frontend | Vanilla HTML, CSS and JavaScript (no build step); `marked` + `DOMPurify` for Markdown |
 | Auth | Standard library only: `hashlib.scrypt`, `secrets`, `hmac` |
 
